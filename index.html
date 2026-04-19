@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Cloud Chess</title>
+
+<style>
+body {
+  background:#111;
+  color:white;
+  font-family:sans-serif;
+  text-align:center;
+}
+
+#board {
+  display:grid;
+  grid-template-columns:repeat(8,60px);
+  margin:auto;
+  width:480px;
+}
+
+.square {
+  width:60px;
+  height:60px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:32px;
+  transition:0.2s;
+}
+
+.light { background:#eee; color:black; }
+.dark { background:#444; }
+
+.selected { background:yellow !important; }
+</style>
+</head>
+
+<body>
+
+<h2>Cloud Multiplayer Chess</h2>
+
+<input id="room" placeholder="Room ID">
+<button onclick="join()">Join</button>
+<button onclick="save()">Save</button>
+<button onclick="load()">Load</button>
+
+<div id="board"></div>
+
+<script>
+const API = "https://YOUR-WORKER-URL/room/";
+
+let roomId, myColor;
+let state;
+
+const PIECES = {
+  wK:'♔', wQ:'♕', wR:'♖', wB:'♗', wN:'♘', wP:'♙',
+  bK:'♚', bQ:'♛', bR:'♜', bB:'♝', bN:'♞', bP:'♟'
+};
+
+function init() {
+  state = {
+    board: [
+      ["bR","bN","bB","bQ","bK","bB","bN","bR"],
+      ["bP","bP","bP","bP","bP","bP","bP","bP"],
+      [null,null,null,null,null,null,null,null],
+      [null,null,null,null,null,null,null,null],
+      [null,null,null,null,null,null,null,null],
+      [null,null,null,null,null,null,null,null],
+      ["wP","wP","wP","wP","wP","wP","wP","wP"],
+      ["wR","wN","wB","wQ","wK","wB","wN","wR"]
+    ],
+    turn:"w",
+    selected:null
+  };
+}
+
+function draw() {
+  const b = document.getElementById("board");
+  b.innerHTML="";
+
+  state.board.forEach((row,r)=>{
+    row.forEach((p,f)=>{
+      const d = document.createElement("div");
+      d.className = "square " + ((r+f)%2?"dark":"light");
+
+      if(state.selected && state.selected.r===r && state.selected.f===f)
+        d.classList.add("selected");
+
+      d.textContent = p ? PIECES[p] : "";
+
+      d.onclick = ()=>click(r,f);
+
+      b.appendChild(d);
+    });
+  });
+}
+
+function click(r,f){
+  const p = state.board[r][f];
+
+  if(state.selected){
+    move(state.selected.r,state.selected.f,r,f);
+    state.selected=null;
+  } else if(p && p[0]===state.turn && p[0]===myColor){
+    state.selected={r,f};
+  }
+
+  draw();
+}
+
+function move(sr,sf,tr,tf){
+  state.board[tr][tf]=state.board[sr][sf];
+  state.board[sr][sf]=null;
+  state.turn = state.turn==="w"?"b":"w";
+
+  sync();
+}
+
+async function join(){
+  roomId = document.getElementById("room").value;
+
+  const res = await fetch(API+roomId,{
+    method:"POST",
+    body:JSON.stringify({type:"join"})
+  });
+
+  const data = await res.json();
+  myColor = data.color;
+
+  alert("You are "+myColor);
+
+  poll();
+}
+
+async function sync(){
+  await fetch(API+roomId,{
+    method:"POST",
+    body:JSON.stringify({type:"move",state})
+  });
+}
+
+async function poll(){
+  setInterval(async ()=>{
+    const res = await fetch(API+roomId,{
+      method:"POST",
+      body:JSON.stringify({type:"sync"})
+    });
+
+    const data = await res.json();
+    if(data){
+      state = data;
+      draw();
+    }
+  },1000);
+}
+
+function save(){
+  localStorage.setItem("chess",JSON.stringify(state));
+}
+
+function load(){
+  state = JSON.parse(localStorage.getItem("chess"));
+  draw();
+}
+
+init();
+draw();
+</script>
+
+</body>
+</html>
